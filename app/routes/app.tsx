@@ -22,14 +22,15 @@ export default function App() {
     <AppProvider isEmbeddedApp apiKey={apiKey}>
       {/*
         The first link (rel="home") is the app title in the Shopify admin nav.
-        It points at the Dashboard. The remaining links are the 6 menu slots.
+        It points at the Dashboard. The remaining links are the menu slots.
       */}
       <NavMenu>
         <Link to="/app" rel="home">
           Dashboard
         </Link>
         <Link to="/app/collections">Collections</Link>
-        <Link to="/app/sort-rules">Sort Rules</Link>
+        <Link to="/app/segment-rules">Segment Rules</Link>
+        <Link to="/app/analytics">Analytics</Link>
         <Link to="/app/insights">Insights</Link>
         <Link to="/app/settings">Settings</Link>
         <Link to="/app/plans">Plans &amp; Billing</Link>

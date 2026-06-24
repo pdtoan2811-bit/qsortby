@@ -1,5 +1,5 @@
 {
-  "name": "app",
+  "name": "qsortby",
   "private": true,
   "scripts": {
     "build": "remix vite:build",

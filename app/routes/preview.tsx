@@ -15,6 +15,7 @@ import {
   CollectionIcon,
   SortIcon,
   ChartVerticalIcon,
+  PersonIcon,
   SettingsIcon,
   CreditCardIcon,
 } from "@shopify/polaris-icons";
@@ -44,8 +45,9 @@ const PolarisLink = forwardRef<HTMLAnchorElement, any>(function PolarisLink(
 const NAV = [
   { label: "Dashboard", url: "/preview", icon: HomeIcon },
   { label: "Collections", url: "/preview/collections", icon: CollectionIcon },
-  { label: "Sort Rules", url: "/preview/sort-rules", icon: SortIcon },
-  { label: "Insights", url: "/preview/insights", icon: ChartVerticalIcon },
+  { label: "Segment Rules", url: "/preview/segment-rules", icon: SortIcon },
+  { label: "Analytics", url: "/preview/analytics", icon: ChartVerticalIcon },
+  { label: "Insights", url: "/preview/insights", icon: PersonIcon },
   { label: "Settings", url: "/preview/settings", icon: SettingsIcon },
   { label: "Plans & Billing", url: "/preview/plans", icon: CreditCardIcon },
 ];

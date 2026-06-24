@@ -1,14 +1,14 @@
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import { useParams } from "@remix-run/react";
 import { authenticate } from "../shopify.server";
-import RuleEditorView from "../components/RuleEditorView";
+import SegmentEditorView from "../components/SegmentEditorView";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   await authenticate.admin(request);
   return null;
 };
 
-export default function RuleEditor() {
+export default function SegmentEditor() {
   const { id } = useParams();
-  return <RuleEditorView id={id || "new"} basePath="/app" />;
+  return <SegmentEditorView id={id || "new"} basePath="/app" embedded />;
 }

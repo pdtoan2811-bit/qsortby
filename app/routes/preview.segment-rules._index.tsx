@@ -1,4 +1,4 @@
-import SortRulesView from "../components/SortRulesView";
-export default function PreviewSortRules() {
-  return <SortRulesView basePath="/preview" />;
+import SegmentRulesView from "../components/SegmentRulesView";
+export default function PreviewSegmentRules() {
+  return <SegmentRulesView basePath="/preview" />;
 }

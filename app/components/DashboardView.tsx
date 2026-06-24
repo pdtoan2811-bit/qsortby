@@ -94,7 +94,7 @@ export default function DashboardView({ basePath = "/app" }: { basePath?: string
                   <Button variant="primary" url={`${basePath}/onboarding`}>
                     Continue setup
                   </Button>
-                  <Button url={`${basePath}/sort-rules`}>Create a sort rule</Button>
+                  <Button url={`${basePath}/segment-rules`}>Create a segment rule</Button>
                 </InlineStack>
               </BlockStack>
             </Card>
@@ -114,7 +114,7 @@ export default function DashboardView({ basePath = "/app" }: { basePath?: string
                   renderItem={(rule) => (
                     <ResourceItem
                       id={rule.id}
-                      url={`${basePath}/sort-rules/${rule.id}`}
+                      url={`${basePath}/segment-rules/${rule.id}`}
                       accessibilityLabel={`View ${rule.name}`}
                     >
                       <InlineStack align="space-between" blockAlign="center">

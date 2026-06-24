@@ -1,6 +1,6 @@
 import { useParams } from "@remix-run/react";
-import RuleEditorView from "../components/RuleEditorView";
-export default function PreviewRuleEditor() {
+import SegmentEditorView from "../components/SegmentEditorView";
+export default function PreviewSegmentEditor() {
   const { id } = useParams();
-  return <RuleEditorView id={id || "new"} basePath="/preview" />;
+  return <SegmentEditorView id={id || "new"} basePath="/preview" />;
 }

@@ -417,3 +417,361 @@ export const ONBOARDING_STEPS = [
   { id: "schedule", title: "Choose an automation schedule", description: "Real-time, hourly, or daily — you decide how often we re-sort.", done: false },
   { id: "plan", title: "Pick a plan", description: "Start your 7-day free trial to unlock real-time sorting.", done: false },
 ];
+
+/* ----------------------------------------------------------------------------
+ * Segment Rules (personalization logic)
+ *
+ * A "segment rule" is an ordered list of shopper segments. For each visitor we
+ * pick the FIRST segment whose conditions match, then rank products using that
+ * segment's weighted signals. The last segment usually has no conditions, so it
+ * acts as the catch-all fallback. All mocked — wire to the ranker later.
+ * ------------------------------------------------------------------------- */
+
+export type ConditionField =
+  | "purchase_count"
+  | "days_since_visit"
+  | "visit_count"
+  | "cart_size"
+  | "cart_value";
+
+export type ConditionOp = "gte" | "lte" | "gt" | "lt" | "eq";
+
+export const CONDITION_FIELDS: {
+  value: ConditionField;
+  label: string;
+  /** plain-language noun used in the overview sentence */
+  noun: string;
+  unit?: string;
+}[] = [
+  { value: "purchase_count", label: "Past purchases", noun: "past purchases" },
+  { value: "days_since_visit", label: "Days since last visit", noun: "days since last visit" },
+  { value: "visit_count", label: "Number of visits", noun: "visits" },
+  { value: "cart_size", label: "Items in cart", noun: "items in cart" },
+  { value: "cart_value", label: "Cart value", noun: "cart value", unit: "$" },
+];
+
+export const CONDITION_OPS: { value: ConditionOp; label: string; symbol: string }[] = [
+  { value: "gte", label: "is at least", symbol: "≥" },
+  { value: "lte", label: "is at most", symbol: "≤" },
+  { value: "gt", label: "is more than", symbol: ">" },
+  { value: "lt", label: "is less than", symbol: "<" },
+  { value: "eq", label: "is exactly", symbol: "=" },
+];
+
+export type RankingSignalKey =
+  | "recently_viewed"
+  | "category_affinity"
+  | "cart_history"
+  | "repeat_purchase"
+  | "top_sellers"
+  | "new_arrivals"
+  | "session_intent"
+  | "return_penalty";
+
+export const RANKING_SIGNALS: { value: RankingSignalKey; label: string; help: string }[] = [
+  { value: "recently_viewed", label: "Recently viewed", help: "Products this shopper looked at recently" },
+  { value: "category_affinity", label: "Favorite category affinity", help: "Categories they browse and buy most" },
+  { value: "cart_history", label: "Cart history", help: "Items they've added to their cart before" },
+  { value: "repeat_purchase", label: "Repeat purchase", help: "Things they tend to buy again" },
+  { value: "top_sellers", label: "Top sellers", help: "Your best-selling products overall" },
+  { value: "new_arrivals", label: "New arrivals", help: "Your most recently added products" },
+  { value: "session_intent", label: "Session intent", help: "What they seem to be shopping for right now" },
+  { value: "return_penalty", label: "Return rate penalty", help: "Pushes down items that get returned a lot" },
+];
+
+export function conditionFieldLabel(f: ConditionField) {
+  return CONDITION_FIELDS.find((x) => x.value === f)?.label ?? f;
+}
+export function rankingSignalLabel(s: RankingSignalKey) {
+  return RANKING_SIGNALS.find((x) => x.value === s)?.label ?? s;
+}
+
+export type Condition = { field: ConditionField; op: ConditionOp; value: number };
+export type SignalWeight = { signal: RankingSignalKey; weight: number };
+export type Segment = {
+  id: string;
+  name: string;
+  conditions: Condition[];
+  signals: SignalWeight[];
+  /** Locked catch-all group ("Everyone else"), always pinned last. */
+  isFallback?: boolean;
+  /** When true, importance % were set by hand and shouldn't auto-derive from order. */
+  customWeights?: boolean;
+};
+
+/** Friendly starting point when a merchant adds a brand-new segment. */
+export function blankSegment(id: string): Segment {
+  return {
+    id,
+    name: "New shopper group",
+    conditions: [{ field: "purchase_count", op: "gte", value: 1 }],
+    signals: [
+      { signal: "top_sellers", weight: 1 },
+      { signal: "new_arrivals", weight: 1 },
+    ],
+  };
+}
+
+/** The auto-managed catch-all that guarantees every shopper is covered. */
+export function fallbackSegment(id: string): Segment {
+  return {
+    id,
+    name: "Everyone else",
+    conditions: [],
+    isFallback: true,
+    signals: [
+      { signal: "top_sellers", weight: 1 },
+      { signal: "new_arrivals", weight: 1 },
+    ],
+  };
+}
+
+export type SegmentPreset = {
+  id: string;
+  name: string;
+  description: string;
+  segments: Segment[];
+};
+
+export const SEGMENT_PRESETS: SegmentPreset[] = [
+  {
+    id: "new-store",
+    name: "New store (no sales history)",
+    description: "No order history yet, so lean on fresh stock and what's catching attention right now.",
+    segments: [
+      {
+        id: "s-new-everyone",
+        name: "Everyone",
+        conditions: [],
+        signals: [
+          { signal: "new_arrivals", weight: 2 },
+          { signal: "session_intent", weight: 1 },
+        ],
+      },
+    ],
+  },
+  {
+    id: "established",
+    name: "Established store (balanced)",
+    description: "A solid all-rounder: reward loyal shoppers, help newcomers find your best sellers.",
+    segments: [
+      {
+        id: "s-est-returning",
+        name: "Returning customers",
+        conditions: [{ field: "purchase_count", op: "gte", value: 1 }],
+        signals: [
+          { signal: "repeat_purchase", weight: 2 },
+          { signal: "category_affinity", weight: 1 },
+        ],
+      },
+      {
+        id: "s-est-everyone",
+        name: "First-time visitors",
+        conditions: [],
+        signals: [
+          { signal: "top_sellers", weight: 2 },
+          { signal: "new_arrivals", weight: 1 },
+        ],
+      },
+    ],
+  },
+  {
+    id: "returning-focus",
+    name: "Returning customer focus",
+    description: "Built for stores that live on repeat business — personalize hard for known shoppers.",
+    segments: [
+      {
+        id: "s-ret-loyal",
+        name: "Loyal customers",
+        conditions: [{ field: "purchase_count", op: "gte", value: 3 }],
+        signals: [
+          { signal: "repeat_purchase", weight: 3 },
+          { signal: "category_affinity", weight: 2 },
+          { signal: "return_penalty", weight: 1 },
+        ],
+      },
+      {
+        id: "s-ret-everyone",
+        name: "Everyone else",
+        conditions: [],
+        signals: [{ signal: "top_sellers", weight: 1 }],
+      },
+    ],
+  },
+  {
+    id: "discovery",
+    name: "Discovery & lifestyle",
+    description: "Great for browse-heavy catalogs — surface variety and what each shopper is into.",
+    segments: [
+      {
+        id: "s-disc-everyone",
+        name: "Browsers",
+        conditions: [],
+        signals: [
+          { signal: "category_affinity", weight: 2 },
+          { signal: "recently_viewed", weight: 2 },
+          { signal: "new_arrivals", weight: 1 },
+        ],
+      },
+    ],
+  },
+];
+
+export type SegmentRuleStatus = "Draft" | "Published";
+
+export type SegmentRuleRow = {
+  id: string;
+  name: string;
+  status: SegmentRuleStatus;
+  segments: Segment[];
+  updated: string;
+};
+
+export const SEGMENT_RULES: SegmentRuleRow[] = [
+  {
+    id: "sr-01",
+    name: "Returning vs. new shoppers",
+    status: "Published",
+    segments: SEGMENT_PRESETS[1].segments,
+    updated: "2 hours ago",
+  },
+  {
+    id: "sr-02",
+    name: "Loyalty-first ranking",
+    status: "Draft",
+    segments: SEGMENT_PRESETS[2].segments,
+    updated: "Yesterday",
+  },
+  {
+    id: "sr-03",
+    name: "Launch store starter",
+    status: "Draft",
+    segments: SEGMENT_PRESETS[0].segments,
+    updated: "3 days ago",
+  },
+];
+
+export function getSegmentRule(id: string) {
+  return SEGMENT_RULES.find((r) => r.id === id) ?? null;
+}
+
+/* ----------------------------------------------------------------------------
+ * Segment editor v2 helpers — condition templates, name suggestions,
+ * order-derived importance, and mocked audience/preview estimates.
+ * ------------------------------------------------------------------------- */
+
+export type ConditionTemplate = {
+  id: string;
+  label: string;
+  description: string;
+  conditions: Condition[];
+};
+
+/** One-click starting points for "Who's in this group?". */
+export const CONDITION_TEMPLATES: ConditionTemplate[] = [
+  { id: "repeat", label: "Repeat customers", description: "Bought at least once before", conditions: [{ field: "purchase_count", op: "gte", value: 1 }] },
+  { id: "loyal", label: "Loyal customers", description: "3+ past purchases", conditions: [{ field: "purchase_count", op: "gte", value: 3 }] },
+  { id: "big-spender", label: "Big spenders", description: "High cart value", conditions: [{ field: "cart_value", op: "gte", value: 100 }] },
+  { id: "lapsed", label: "Lapsed visitors", description: "Haven't visited in 30+ days", conditions: [{ field: "days_since_visit", op: "gte", value: 30 }] },
+  { id: "frequent", label: "Frequent browsers", description: "Visited 5+ times", conditions: [{ field: "visit_count", op: "gte", value: 5 }] },
+  { id: "has-cart", label: "Has items in cart", description: "Something waiting in their cart", conditions: [{ field: "cart_size", op: "gte", value: 1 }] },
+];
+
+const OP_SHORT: Record<ConditionOp, string> = {
+  gte: "at least",
+  lte: "at most",
+  gt: "more than",
+  lt: "fewer than",
+  eq: "exactly",
+};
+
+function sameConditions(a: Condition[], b: Condition[]) {
+  if (a.length !== b.length) return false;
+  return a.every((c) =>
+    b.some((d) => d.field === c.field && d.op === c.op && d.value === c.value),
+  );
+}
+
+/** Suggest a human name for a group from its conditions. */
+export function suggestSegmentName(conditions: Condition[]): string {
+  if (conditions.length === 0) return "Everyone else";
+  const t = CONDITION_TEMPLATES.find((t) => sameConditions(t.conditions, conditions));
+  if (t) return t.label;
+  const c = conditions[0];
+  const field = CONDITION_FIELDS.find((f) => f.value === c.field);
+  const unit = field?.unit ?? "";
+  const phrase = `${OP_SHORT[c.op]} ${unit}${c.value} ${field?.noun ?? c.field}`;
+  return phrase.charAt(0).toUpperCase() + phrase.slice(1);
+}
+
+/** Suggest a name for the whole rule from its groups. */
+export function suggestRuleName(segments: Segment[]): string {
+  const named = segments.filter((s) => !s.isFallback);
+  if (named.length === 0) return "Default ranking";
+  if (named.length === 1) return `${named[0].name} ranking`;
+  return `${named[0].name} vs. everyone else`;
+}
+
+/**
+ * Translate signal ORDER into importance percentages (multiples of 10, sum 100).
+ * First = most important. Used when a group hasn't been hand-tuned.
+ */
+export function autoWeightsByOrder(count: number): number[] {
+  if (count <= 0) return [];
+  const raw = Array.from({ length: count }, (_, i) => count - i);
+  const sum = raw.reduce((a, b) => a + b, 0);
+  const pct = raw.map((r) => Math.round((r / sum) * 10) * 10);
+  const diff = 100 - pct.reduce((a, b) => a + b, 0);
+  pct[0] += diff; // absorb rounding drift into the top (most important) signal
+  return pct;
+}
+
+/** Normalize stored weights into integer percentages summing to ~100. */
+export function normalizedPercents(signals: SignalWeight[]): number[] {
+  const total = signals.reduce((s, x) => s + x.weight, 0) || 1;
+  return signals.map((s) => Math.round((s.weight / total) * 100));
+}
+
+/**
+ * Mocked audience reach per group, first-match-wins, summing to ~100%.
+ * Stricter conditions => smaller estimated reach; the fallback gets the rest.
+ */
+export function estimateAudienceShares(segments: Segment[]): number[] {
+  const conditioned = segments.map((s) => {
+    if (s.isFallback || s.conditions.length === 0) return null;
+    const strictness = s.conditions.reduce((a, c) => a + Math.max(1, c.value), 0);
+    return Math.max(6, Math.round(38 / (1 + strictness * 0.12)));
+  });
+  let used = conditioned.reduce<number>((a, v) => a + (v ?? 0), 0);
+  // Leave at least 8% for the fallback.
+  if (used > 92) {
+    const scale = 92 / used;
+    for (let i = 0; i < conditioned.length; i++) {
+      if (conditioned[i] != null) conditioned[i] = Math.max(4, Math.round(conditioned[i]! * scale));
+    }
+    used = conditioned.reduce<number>((a, v) => a + (v ?? 0), 0);
+  }
+  const remainder = Math.max(8, 100 - used);
+  return conditioned.map((v) => v ?? remainder);
+}
+
+/** Map a ranking signal to a product field so the preview can show a believable order. */
+const SIGNAL_SORT: Record<RankingSignalKey, (p: ProductStat) => number> = {
+  top_sellers: (p) => p.sold,
+  new_arrivals: (p) => -Number(p.id.replace(/\D/g, "")),
+  recently_viewed: (p) => p.views,
+  category_affinity: (p) => p.ctr,
+  cart_history: (p) => p.addToCart,
+  repeat_purchase: (p) => p.addToCart + p.sold,
+  session_intent: (p) => p.clicks,
+  return_penalty: (p) => -p.sold,
+};
+
+/** A small sample of products ordered by a group's top signal — for the live preview. */
+export function sampleRankedProducts(topSignal: RankingSignalKey | undefined, limit = 4): ProductStat[] {
+  const sorter = (topSignal && SIGNAL_SORT[topSignal]) || SIGNAL_SORT.top_sellers;
+  return [...PRODUCTS]
+    .filter((p) => p.status === "Active")
+    .sort((a, b) => sorter(b) - sorter(a))
+    .slice(0, limit);
+}
